@@ -22,7 +22,8 @@
 | 文件 | 允许的改动 |
 |---|---|
 | `option/rule_action.go` | 加 `OverrideDestination bool` JSON 字段 |
-| `route/rule/rule_action.go` | `NewRuleAction` 接线 + 改掉 `// Deprecated` 注释 |
+| `route/rule/rule_action.go` | `RuleActionSniff` 加回 `OverrideDestination bool` 字段（上游自 `v1.14.5` 起删除）+ `NewRuleAction` 接线 |
+| `route/route.go` | **仅限** 3 处 `if action.OverrideDestination && M.IsDomainName(metadata.Domain) {…}` 覆写块（`PreMatch`、`actionSniff` stream 分支、`actionSniff` `finally`），内容逐字同构于上游 `5e613f94f` 删除的代码；除此之外零 diff，上游若再次改动该文件不得顺手跟随 |
 | `docs/configuration/route/rule_action.md` | 新增 `override_destination` 说明（标注 fork 特有） |
 | `docs/configuration/route/rule_action.zh.md` | 同上（中文） |
 | `docs/schema.json` | 由 `make schema` 重新生成，**禁止手工编辑** |
@@ -31,16 +32,18 @@
 | `AGENTS.md`、`PLAN.md`、`.gitignore` | fork 基础设施 |
 
 - 补丁内容以 `PLAN.md` §3 为唯一真源；验收标准以 `PLAN.md` §5 为唯一真源。
-- **禁止改动**：`route/route.go` 的 3 处消费逻辑（与上游保持零 diff）、`option/inbound.go` 的 legacy 字段、
+- `route/route.go` 的 3 处覆写块只在**上游已删除**该逻辑时才由本 fork 自带（`PLAN.md` §6）；上游若恢复，优先回到零 diff。
+- **禁止改动**：`route/route.go` 的覆写块之外的任何内容、`option/inbound.go` 的 legacy 字段、
   `release/*`、`constant/*`，以及白名单外任何其它源码/CI/文档（不"顺手清理"上游文件）。
 
 ## C3 许可、分发与环境
 - 上游 `LICENSE` 为 GPLv3+，附加条款：`no derivative work may use the name or imply association with this application without prior consent`（原文见仓根 `README.md`）。
-- **公开**发布二进制/Release：必须改名（如 `sing-box-1.14.2-lightsb-linux-amd64.tar.gz`，不得使用上游命名与上游 Release 页面）、
+- **公开**发布二进制/Release：必须改名（如 `sing-box-1.14.7-lightsb-linux-amd64.tar.gz`，不得使用上游命名与上游 Release 页面）、
   显式声明"非官方修改版，与 SagerNet 无关"、随包附 `LICENSE`。自用/内网分发可保持官方式文件命名。
-- 不推送上游 tag；出包只用自有 tag `v1.14.2-lightsb.N`。工作分支 `lightsb` 与 fork 上继承自上游的 tag 是两回事，
-  不得用上游 tag（如 `v1.14.2`）在本 fork 创建 Release。
+- 不推送上游 tag；出包只用自有 tag `v<基线版本>-lightsb.N`（当前 `v1.14.7-lightsb.N`）。工作分支 `lightsb` 与 fork 上继承自上游的 tag 是两回事，
+  不得用上游 tag（如 `v1.14.7`）在本 fork 创建 Release。
 - 改动/rebase 后**必须**重跑 `PLAN.md` §5 验收门（GitHub Actions 不是调试环境）。
-- 本机实测 ≈5 GiB 内存、cgroup `memory.max = max`（无硬限，见 `PLAN.md` §5.3）；**仍**按低内存纪律执行：
-  重编译/全量测试前先 `free -h`，用 `systemd-run --user --scope -p MemoryMax=1G -- <cmd>` 包裹，
-  且不与 dev server 并行；本机不是部署环境，任何"跑通"结论以实际命令输出为准。
+- 低内存纪律：重编译/全量测试前先记录可用内存，重任务加内存上限并**串行**执行、不与 dev server 并行。
+  Linux 宿主机（实测 ≈5 GiB，cgroup `memory.max = max`，见 `PLAN.md` §5.3）用 `systemd-run --user --scope -p MemoryMax=1G -- <cmd>` 包裹；
+  无 `systemd-run` 的环境（如 Windows 工作区）按 `PLAN.md` §5.3 的等价做法执行并如实记录。
+  本机不是部署环境，任何"跑通"结论以实际命令输出为准。

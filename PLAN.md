@@ -4,31 +4,36 @@
 
 ## 1. 上游事实基线
 
-全部条目均已在本目录实测（命令与结果附后），基线为 tag `v1.14.2`。
+全部条目均已实测（命令与结果附后），基线为 tag `v1.14.7`（2026-12-03 复核；上一基线 `v1.14.2` 的记录保留为历史）。
 
 | 项 | 值 |
 |---|---|
-| 基线 tag | `v1.14.2`（2026-09-24，当前最新稳定版），commit `af6e64c3b69e6132ebaee0e1a3d24e93903f6709` |
-| 基线分支 | `stable`（上游 `stable` HEAD = `777dec2bb943a810c5df605324d2375486869e2f`，比 `v1.14.2` 多 **20** 个提交；**不用**它当基线） |
+| 基线 tag | `v1.14.7`（2026-12-01 发布，当前最新稳定版），commit `36c518d82febfc36a2ce65ab5557ab14948e9afa`；比 `v1.14.2` 多 283 个提交，中间有 `v1.14.3`~`v1.14.6` |
+| 基线分支 | `stable`（上游 `stable` HEAD = `36c518d82` = `v1.14.7`，**0** 个未发布提交；**仍不用**它当基线。历史：2026-10-01 时 `stable` 比 `v1.14.2` 多 20 个提交） |
 | 移除提交 | `8ae93a98`（"Remove overdue deprecated features"，最早出现于 `v1.13.1`，删掉 `route.go` 的 legacy inbound 转换 → 字段静默失效）、`6913b11e`（"Reject removed legacy inbound fields…"，最早出现于 `v1.13.4`，改为启动即报错） |
-| 消费逻辑位置 | `route/route.go` 3 处：`367` / `754` / `878`，形如 `if action.OverrideDestination && M.IsDomainName(metadata.Domain) {`（`M` = `common/metadata`，`route.go:25` import 别名） |
-| 断点位置 | `option/rule_action.go:325` `RouteActionSniff` 无该 JSON 字段；`route/rule/rule_action.go:107`（`case C.RuleActionTypeSniff` 在 `:106`）`NewRuleAction` 不赋值 → 内部字段恒 false，属死代码 |
-| 字段定义 | `route/rule/rule_action.go:510` 起 `RuleActionSniff`，`:516` 为 `OverrideDestination bool`（保留但注释 `// Deprecated`）；行号按 `v1.14.2` |
-| 上游立场 | Issue #2407 `closed/not_planned`、#2503 `closed/duplicate`、#2919 `closed/duplicate`、#3982 `closed/**completed**`、#4211 `closed/not_planned`（`gh api repos/SagerNet/sing-box/issues/<n>` 实测，**无 spam，3982 是 completed**）；PR #2505 补丁同构、`base=dev-next`、`closed` 未 `merged`。维护者明确拒绝该功能，**不要向上游提 PR** |
-| 替代品不存在 | `route-options` 的 `override_address`/`override_port` 只接受**静态**地址（`option/rule_action.go:180` `OverrideAddress string`），无法表达运行期嗅探出的域名，**不是等价替代** |
-| 上游 worktree 事实 | `docs/schema.json` 中 `override_destination` 出现 **0** 次；`.gitignore:21` = `CLAUDE.md`、`:22` = `AGENTS.md`（故 fork 文档必须 `git add -f`） |
+| **上游删除覆写逻辑** | `5e613f94f`（"Remove unused sniff override destination"，2026-11-14，**最早出现于 `v1.14.5`**；`v1.14.3`/`v1.14.4` 用 `merge-base --is-ancestor` 实测为 NO）——删掉 `route/route.go` 3 处覆写块（−21 行，含 3 行 `//goland:noinspection GoDeprecation`）与 `RuleActionSniff.OverrideDestination` 字段（−2 行）。**后果：基线 ≥ `v1.14.5` 时该功能必须由本 fork 自带 `route.go` 的 3 块**（§3、§6） |
+| 消费逻辑位置 | `route/route.go` 3 处（**本 fork 自带**，行号按 `v1.14.7` + §3 补丁）：`387` / `765` / `887`，形如 `if action.OverrideDestination && M.IsDomainName(metadata.Domain) {`（`M` = `common/metadata`，`route.go:28` import 别名）。上游 `v1.14.7` 原始文件中该词 **0 命中** |
+| 断点位置（上游 `v1.14.7`） | `option/rule_action.go:296` `RouteActionSniff` 无该 JSON 字段；`route/rule/rule_action.go:82`（`case C.RuleActionTypeSniff`）`NewRuleAction` 不赋值；`:465` 起 `RuleActionSniff` **无 `OverrideDestination` 字段** |
+| 字段定义 | 由本 fork 在 `route/rule/rule_action.go` 加回（补丁后 `:471-472`，无 `Deprecated` 注释）；上游 `v1.14.2` 的 `:510/:516` 已随 `5e613f94f` 删除 |
+| 上游立场 | Issue #2407 `closed/not_planned`、#2503 `closed/duplicate`、#2919 `closed/duplicate`、#3982 `closed/**completed**`、#4211 `closed/not_planned`（`gh api repos/SagerNet/sing-box/issues/<n>` 实测，**无 spam，3982 是 completed**）；PR #2505 补丁同构、`base=dev-next`、`closed` 未 `merged`。维护者明确拒绝该功能，**不要向上游提 PR**；`5e613f94f` 是这一立场的后续动作 |
+| 替代品不存在 | `route-options` 的 `override_address`/`override_port` 只接受**静态**地址（`option/rule_action.go:168` `OverrideAddress string`），无法表达运行期嗅探出的域名，**不是等价替代** |
+| 依赖可用性 | 根 `go.mod` 的 sing `v0.9.7-0.20261130041537-fdbcdfd4788f` 中 `M.IsDomainName` 仍存在（`common/metadata/domain.go:6`，2026-12-03 实测）；`route.go:28` 仍 import `M` |
+| 上游 worktree 事实 | `v1.14.7` 的 `docs/schema.json` 中 `override_destination` 出现 **0** 次；`.gitignore:21` = `CLAUDE.md`、`:22` = `AGENTS.md`（故 fork 文档必须 `git add -f`） |
+| 构建/CI 事实（`v1.14.7`） | `go.mod` `go 1.26.0`（无 `toolchain` 行）；上游 CI Go `1.26.11`（原 `1.26.8`）；`CRONET_GO_VERSION` = `ccefd17767e7b91299e0d54a6b1bb0468cf9173f`；`DEFAULT_BUILD_TAGS*` 新增 `badlinkname,tfogo_checklinkname0`；`test/go.mod` **已**与根 `go.mod` 同步（上游修了 §5.2 提到的陈旧问题） |
 
 复核命令（需要时重跑）：
 
 ```bash
-git -C repo rev-list --count v1.14.2..upstream/stable            # 20
+git -C repo rev-list --count v1.14.7..upstream/stable           # 0
+git -C repo merge-base --is-ancestor 5e613f94f v1.14.5 && echo YES # YES（v1.14.4 为 NO）
+git -C repo grep -n 'OverrideDestination' v1.14.7 -- route/ option/   # 无输出
 git -C repo grep -n 'OverrideDestination' -- route/route.go route/rule/rule_action.go
 git -C repo merge-base --is-ancestor 6913b11e v1.13.4 && echo YES # YES（v1.13.3 为 NO）
 ```
 
 ## 2. 分支策略
 
-**结论：`kimberxu/lightsb` 是 GitHub 原生 fork（继承上游全部 ref），fork 上只保留两个 ref——`stable`（rebase 锚点）与 `lightsb`（唯一工作分支，基线 `v1.14.2`）；其余 39 个继承分支全部删除，默认分支设为 `lightsb`。**
+**结论：`kimberxu/lightsb` 是 GitHub 原生 fork（继承上游全部 ref），fork 上只保留两个 ref——`stable`（rebase 锚点）与 `lightsb`（唯一工作分支，基线为最新稳定 tag，当前 `v1.14.7`）；其余 39 个继承分支全部删除，默认分支设为 `lightsb`。**
 
 ### 2.1 仓库拓扑（实测）
 
@@ -37,21 +42,40 @@ upstream = https://github.com/SagerNet/sing-box.git   (default branch: testing, 
 origin   = https://github.com/kimberxu/lightsb.git    (GitHub fork: fork=true, parent=source=SagerNet/sing-box)
 
 fork 分支  stable   ← 上游 stable 线镜像，仅 rebase 锚点/升级判断，**不在其上开发**
-          lightsb  ← 唯一工作分支，基线 = tag v1.14.2，默认分支
-  └─ af6e64c3  Bump version (= v1.14.2)                      ← 基线
-     2994aedb  docs: rewrite fork docs for lightsb            ← commit 0
-     9210529f  docs: record fork branch pruning               ← commit 1
-     8fcd24c7  sniff: restore override_destination for sniff action  ← commit 2（§3 补丁 + 文档 + schema + §5.2 测试）
-     8dd73986  ci: fork-owned build and test workflows        ← commit 3（§4.2）
-fork tag   v1.14.2-lightsb.1  ← 待打（出包时指向其上产物对应的提交）
+          lightsb  ← 唯一工作分支，基线 = tag v1.14.7，默认分支
+  └─ 36c518d8  Bump version (= v1.14.7)                      ← 基线
+     cabce340  docs: rewrite fork docs for lightsb            ← commit 0
+     6a320ef6  docs: record fork branch pruning               ← commit 1
+     4933d553  sniff: restore override_destination for sniff action  ← commit 2（§3 的 option/rule_action.go + route/rule + 文档 + schema + §5.2 测试）
+     e6f707a1  ci: fork-owned build and test workflows        ← commit 3（§4.2）
+     ce588276 / 70352899 / 87193341 / b6f4500f / 45f86ebd / fa58dd8a ← 2026-10-01 的进度与 CI 修正（rebase 后的新 sha）
+     55b557c1  chore: ignore .workbuddy directory             ← 2026-12-03
+     a8d3e204  ci: bump build baseline to v1.14.7 and Go 1.26.11
+     20d353a1  route: restore sniff override destination consumption   ← §3 的 route.go 三块（上游 5e613f94f 已删）
+     f726b4bf  ci: run the full PLAN section 5 acceptance gate in test.yml
+     (docs)    AGENTS.md C2 放行 route/route.go + 本文件同步到 v1.14.7
+fork tag   v1.14.7-lightsb.1  ← 待打（出包时指向验收通过的提交）
+本地备份    backup/lightsb-v1.14.2-pre-rebase → 053986f02（rebase 前的旧头，仅本地，用于回滚）
 ```
+
+> 2026-10-01 各条目里的旧 sha（`2994aedb`/`9210529f`/`8fcd24c7`/`8dd73986`/`464c452d`/`9cef805a`/`27fa7c57`…）是 **rebase 前（v1.14.2 基线）的 sha**，
+> 2026-12-03 rebase 后已改写为新 sha，内容不变。已发布的 `v1.14.2-lightsb.1` Release 指向旧提交 `27fa7c57`（origin 上该对象仍在），不受影响。
 
 fork 现状（实测，2026-10-01）：**`heads = 2`（`lightsb` 默认分支 + `stable` 镜像）**、`tags = 632`（全部继承自上游、
 非我方推送）、`fork=true`（parent/source = `SagerNet/sing-box`）、public、`has_issues=false`；
 `git ls-remote --symref origin HEAD` → `ref: refs/heads/lightsb`。
 
-工作副本：`/root/workspace/lightsb/repo`（本机 shallow clone，`--no-tags`；`origin` = fork，无 worktree 级 `upstream` remote。
-需要比对上游时用 `git fetch https://github.com/SagerNet/sing-box.git <ref>` 或临时 `git remote add upstream`）。
+工作副本（2026-12-03 起）：`D:\PyCharm_projects\lightsb`（**Windows**，完整克隆、非 shallow；`origin` = fork，无 `upstream` remote，本机**无 `gh`**，查询上游 Release 用 `https://api.github.com/repos/SagerNet/sing-box/releases/latest`）。
+历史工作副本为 Linux 上的 `/root/workspace/lightsb/repo`（shallow clone，`--no-tags`）。
+本机 PortableGit 的系统配置 `core.autocrlf=true`（工作区 CRLF、索引 LF，`git ls-files --eol` 为 `i/lf w/crlf`）；每次改动后用 `git diff --stat v<基线tag>` 与 `git diff --check` 核对无换行噪音。
+需要比对上游时用只读方式拉 ref（**只拉到本地，任何上游 tag/ref 都不得推送**）：
+
+```bash
+git fetch --no-tags https://github.com/SagerNet/sing-box.git stable:refs/remotes/upstream/stable
+git fetch --no-tags https://github.com/SagerNet/sing-box.git refs/tags/v1.14.7:refs/tags/v1.14.7
+```
+
+本机现有本地只读 ref：`upstream/stable`（`36c518d82`）、tag `v1.14.2`~`v1.14.7`。
 
 ### 2.2 建分支与删分支（顺序不可颠倒）
 
@@ -96,13 +120,13 @@ git -C repo rev-list --count lightsb..upstream/stable   # 是否该换基线见 
 ### 2.3 tag 与 Release 纪律
 
 - fork 上现有 632 个 tag **全部是上游自己的 ref**（fork 继承，非我方推送）；**不要再推任何上游 tag**，也不要基于它们建 Release。
-- 出包只用自有 tag `v1.14.2-lightsb.N`（匹配 §4.2 的 `v*` 触发器）。
+- 出包只用自有 tag `v<基线版本>-lightsb.N`（当前 `v1.14.7-lightsb.N`，匹配 §4.2 的 `v*-lightsb.*` 触发器）。
 - 删除分支**不影响** tag 与 fork 关系；重置 fork 关系没必要，也不要做（会丢 `stable` 锚点）。
 
 ### 2.4 为什么基线用 **tag** 而不是 `stable` 分支 HEAD
 
-`stable` HEAD 比 `v1.14.2` 多 20 个未发布提交。若基于它构建，二进制会含 1.14.2 之后的修复却仍标 `1.14.2` —— **版本号说谎**，
-与"只针对最新稳定发行版"矛盾，排查失去基准。因此**基线锚定最新稳定 tag（`v1.14.2`），构建锚定同一 tag**；
+`stable` HEAD 可能比最新 tag 多若干未发布提交（2026-10-01 实测：比 `v1.14.2` 多 20 个；2026-12-03 实测：与 `v1.14.7` 为同一提交，0 个）。若基于它构建，二进制会含发行版之后的修复却仍标旧版本号 —— **版本号说谎**，
+与"只针对最新稳定发行版"矛盾，排查失去基准。因此**基线锚定最新稳定 tag（当前 `v1.14.7`），构建锚定同一 tag**；
 `stable` 只用于判断"是否该升级基线"。
 
 ### 2.5 升级到新稳定版的流程
@@ -110,26 +134,44 @@ git -C repo rev-list --count lightsb..upstream/stable   # 是否该换基线见 
 ```bash
 git fetch upstream --tags
 git checkout lightsb
-git rebase --onto v1.14.3 v1.14.2 lightsb   # 把补丁搬到新 tag
-git tag v1.14.3-lightsb.1
-git push origin lightsb v1.14.3-lightsb.1
+git rebase --onto v1.14.8 v1.14.7 lightsb   # 把补丁搬到新 tag
+git diff v1.14.8 --stat                     # 只允许 AGENTS.md §C2 白名单文件
+git tag v1.14.8-lightsb.1
+git push origin lightsb v1.14.8-lightsb.1   # rebase 改写历史，需 --force-with-lease，先征得同意
 ```
 
-`VERSION` 输入同步改为 `1.14.3`，产物名随之变化。**§5 验收门必须在新基线重跑**，尤其 §5.2 的 fail-before/pass-after。
+`VERSION` 输入同步改为新版本号（`build-lightsb.yml` 的 `default`、Release note 的基线 tag、注释），Go 版本对齐上游 `build.yml` 的 `go-version`。**§5 验收门必须在新基线重跑**，尤其 §5.2 的 fail-before/pass-after。
+
+**先干跑**：在临时 worktree 里以游离 HEAD 跑一遍 rebase，摸清冲突点再动工作分支（2026-12-03 的做法：`git worktree add --detach <tmp> lightsb` → 在其中 `git rebase --onto v1.14.7 v1.14.2` → 完事 `git worktree remove`，不产生任何分支 ref）。
+
+2026-12-03 从 `v1.14.2` 升到 `v1.14.7` 的实况（10 个 fork 提交，2 处冲突，其余干净）：
+
+| 提交 | 冲突 | 解法 |
+|---|---|---|
+| 补丁提交 `sniff: restore override_destination …` | `route/rule/rule_action.go` 的 `RuleActionSniff` 字段块（上游已删字段） | 保留本 fork 的 `OverrideDestination bool` 字段；`option/rule_action.go`、`docs/schema.json`、两份文档均自动合并且结果正确 |
+| CI 提交 `ci: fork-owned build and test workflows` | `build.yml`/`docker.yml`/`linux.yml` 为 modify/delete（上游改过、我方删） | `git rm` 三个文件 |
+| 同上 | `test.yml` 内容冲突（上游只是去掉矩阵里的 `~1.25`） | 取 fork 版（`git checkout --theirs`） |
+
+rebase 后 `route/route.go` 对 `v1.14.7` 零 diff —— 因上游已删消费逻辑，功能此时是**死代码**；必须紧接着按 §3 补回 3 块才能跑 §5。
 
 ## 3. 补丁规范（唯一真源）
 
 > `make schema` 会用 `TAGS = DEFAULT_BUILD_TAGS_OTHERS`（`Makefile:3` 默认值；**不含** `with_naive_outbound`）
 > 执行 `go run -ldflags "$(LDFLAGS_SHARED)" --tags "$(TAGS)" ./cmd/sing-box schema -o docs/schema.json`（`Makefile:36`），
 > 是一次完整 go run 编译，属重任务：**不要在本机裸跑**，用 `systemd-run --user --scope -p MemoryMax=1G -- make schema` 包裹，或放到 CI/宿主机。
-> 生成后 diff 应只多出 `override_destination` 一个布尔字段（`v1.14.2` 的 `docs/schema.json` 中该词出现 0 次，已核对）。
+> 生成后 diff 应只多出 `override_destination` 一个布尔字段（`v1.14.7` 的 `docs/schema.json` 中该词出现 0 次，已核对）。
 
-补丁内容（对 `v1.14.2` 逐字生效，已 `git apply --check` 验证 rc=0）：
+补丁内容（对 `v1.14.7` 逐字生效；2026-12-03 由 `git diff v1.14.7 -- <三个文件>` 生成，并在纯 `v1.14.7` 的临时 worktree 上 `git apply --check` 正向 rc=0、对已打补丁的工作区反向 `-R --check` rc=0）。
+与 `v1.14.2` 时代的区别：`route/route.go` 的 3 个 hunk 现在**必须由本 fork 自带**（上游 `5e613f94f` 已删，见 §1），
+且不再带 `//goland:noinspection GoDeprecation` 注释行（字段已不是 deprecated）。
 
 ```diff
+diff --git a/option/rule_action.go b/option/rule_action.go
 --- a/option/rule_action.go
 +++ b/option/rule_action.go
-@@ -325,4 +325,5 @@
+@@ -294,8 +294,9 @@ func (r *RejectActionOptions) UnmarshalJSON(bytes []byte) error {
+ }
+ 
  type RouteActionSniff struct {
 -	Sniffer badoption.Listable[string] `json:"sniffer,omitempty" enum:"tls,http,quic,dns,stun,bittorrent,dtls,ssh,rdp,ntp"`
 -	Timeout badoption.Duration         `json:"timeout,omitempty"`
@@ -137,9 +179,55 @@ git push origin lightsb v1.14.3-lightsb.1
 +	Timeout             badoption.Duration         `json:"timeout,omitempty"`
 +	OverrideDestination bool                       `json:"override_destination,omitempty"`
  }
+ 
+ type RouteActionResolve struct {
+diff --git a/route/route.go b/route/route.go
+--- a/route/route.go
++++ b/route/route.go
+@@ -384,6 +384,12 @@ func (r *Router) PreMatch(metadata adapter.InboundContext, firstPacket []byte) a
+ 				}
+ 				continue
+ 			}
++			if action.OverrideDestination && M.IsDomainName(metadata.Domain) {
++				metadata.Destination = M.Socksaddr{
++					Fqdn: metadata.Domain,
++					Port: metadata.Destination.Port,
++				}
++			}
+ 			if metadata.Domain != "" && metadata.Client != "" {
+ 				r.logger.DebugContext(ctx, "sniffed packet protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
+ 			} else if metadata.Domain != "" {
+@@ -756,6 +762,12 @@ func (r *Router) actionSniff(
+ 		metadata.SnifferNames = action.SnifferNames
+ 		metadata.SniffError = err
+ 		if err == nil {
++			if action.OverrideDestination && M.IsDomainName(metadata.Domain) {
++				metadata.Destination = M.Socksaddr{
++					Fqdn: metadata.Domain,
++					Port: metadata.Destination.Port,
++				}
++			}
+ 			if metadata.Domain != "" && metadata.Client != "" {
+ 				r.logger.DebugContext(ctx, "sniffed protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
+ 			} else if metadata.Domain != "" {
+@@ -872,6 +884,12 @@ func (r *Router) actionSniff(
+ 		}
+ 	finally:
+ 		if err == nil {
++			if action.OverrideDestination && M.IsDomainName(metadata.Domain) {
++				metadata.Destination = M.Socksaddr{
++					Fqdn: metadata.Domain,
++					Port: metadata.Destination.Port,
++				}
++			}
+ 			if metadata.Domain != "" && metadata.Client != "" {
+ 				r.logger.DebugContext(ctx, "sniffed packet protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
+ 			} else if metadata.Domain != "" {
+diff --git a/route/rule/rule_action.go b/route/rule/rule_action.go
 --- a/route/rule/rule_action.go
 +++ b/route/rule/rule_action.go
-@@ -106,6 +106,7 @@
+@@ -81,8 +81,9 @@ func NewRuleAction(logger logger.ContextLogger, action option.RuleAction) (adapt
+ 		return &RuleActionHijackDNS{}, nil
  	case C.RuleActionTypeSniff:
  		sniffAction := &RuleActionSniff{
 -			SnifferNames: action.SniffOptions.Sniffer,
@@ -149,19 +237,19 @@ git push origin lightsb v1.14.3-lightsb.1
 +			OverrideDestination: action.SniffOptions.OverrideDestination,
  		}
  		return sniffAction, sniffAction.build()
-@@ -510,8 +511,8 @@
- type RuleActionSniff struct {
- 	SnifferNames   []string
+ 	case C.RuleActionTypeResolve:
+@@ -467,6 +468,8 @@ type RuleActionSniff struct {
  	StreamSniffers []sniff.StreamSniffer
  	PacketSniffers []sniff.PacketSniffer
  	Timeout        time.Duration
--	// Deprecated
 +	// Override the connection destination with the sniffed domain name.
- 	OverrideDestination bool
++	OverrideDestination bool
  }
+ 
+ func (r *RuleActionSniff) Type() string {
 ```
 
-**块内各 hunk、各文件段之间不得有空行**（git 会把空行后的一行当成 patch 头解析，报"片段没有头信息"）。
+**补丁是带上下文行的标准 unified diff，整块原样粘贴**（去掉 ```diff 围栏）；`diff --git` / `---` / `+++` 头都保留，不要删行、不要在 hunk 之间插空行。
 
 验证（去围栏后粘贴整块）：
 
@@ -182,17 +270,17 @@ PATCH
   （`sing@v0.9.7-…/common/metadata/domain.go`；实现在 Go 运行时 `net/dnsclient.go`），**只做 RFC1035 语法校验**：
   字符集 `a-zA-Z0-9_-`、标签 ≤63、总长 ≤254、无前导/连续点、末段非空。**无后缀黑名单**——`foo.onion` 会通过，
   `.onion` 是被"前导点"语法拒绝而非因 `onion`。嗅探出的 `metadata.Domain` 只要语法合法即覆写。
-- 覆写点 3 处：`route.go:367`（`PreMatch`，UDP 首包）、`:754`（`actionSniff` 的 stream/TCP 分支，`PeekStream` 成功后）、
-  `:878`（`actionSniff` 的 packet/UDP-QUIC 分支 `finally`）。即 **stream 与 packet 两条嗅探路径都覆写**；
+- 覆写点 3 处（行号按 `v1.14.7` + §3 补丁，本 fork 自带）：`route.go:387`（`PreMatch`，UDP 首包）、`:765`（`actionSniff` 的 stream/TCP 分支，`PeekStream` 成功后）、
+  `:887`（`actionSniff` 的 packet/UDP-QUIC 分支 `finally`）。即 **stream 与 packet 两条嗅探路径都覆写**；
   UDP 除 `actionSniff` 外**额外**还有 pre-match 首包路径（不是"只在 pre-match 生效"）。
-- 覆写后 `metadata.Destination` 是域名：`IPCIDRItem.Match`（`route/rule/rule_item_cidr.go:77` 起）走
+- 覆写后 `metadata.Destination` 是域名：`IPCIDRItem.Match`（`route/rule/rule_item_cidr.go:77` 起，`v1.14.7` 行号未变）走
   「`Destination.IsIP()` 为假 → `len(DestinationAddresses)==0` → `return metadata.IPCIDRAcceptEmpty`」分支；
-  `IPCIDRAcceptEmpty` 默认 `false`（`adapter/inbound.go:120` `ResetRuleCache` 内 `:122` 清零）。即**同一条规则里 `ip_cidr` 不再匹配该连接**，
+  `IPCIDRAcceptEmpty` 默认 `false`（`adapter/inbound.go:120` `ResetRuleCache` 内 `:122` 清零，`v1.14.7` 行号未变）。即**同一条规则里 `ip_cidr` 不再匹配该连接**，
   这是功能语义而非 bug，必须在文档写明；依赖 IP 分流的用户应在 sniff 规则**之前**用 IP 规则完成分流。
 
 ## 4. 构建（GitHub Actions）
 
-### 4.1 产物清单（对齐官方 v1.14.2 release 的三个 asset，仅加 fork 标识）
+### 4.1 产物清单（对齐官方 `v1.14.7` release 的三个 asset，仅加 fork 标识；`v1.14.2` 起命名规则未变）
 
 | 产物（`-lightsb-` 为 fork 标识，其余与上游逐字同构） | 对应上游矩阵行 | CGO | 额外 tag | 附加文件 |
 |---|---|---|---|---|
@@ -200,20 +288,20 @@ PATCH
 | `sing-box-<ver>-lightsb-linux-amd64-glibc.tar.gz` | `{os: linux, arch: amd64, variant: glibc, naive: true}` | 1 | — | — |
 | `sing-box-<ver>-lightsb-linux-amd64-musl.tar.gz` | `{os: linux, arch: amd64, variant: musl, naive: true}` | 1 | `,with_musl` | — |
 
-**命名映射已实测核对**（`gh api repos/SagerNet/sing-box/releases/tags/v1.14.2` + 下载解包）：上游**无 variant 后缀**的 `linux-amd64.tar.gz` 是 **purego** 包（内含 `libcronet.so`，31.7 MB），`-glibc`/`-musl` 才有后缀。
+**命名映射已实测核对**（`v1.14.2`：`gh api repos/SagerNet/sing-box/releases/tags/v1.14.2` + 下载解包；`v1.14.7`：releases/latest 的 asset 名单核对，`sing-box-1.14.7-linux-amd64{,-glibc,-musl}.tar.gz` 三件齐全）：上游**无 variant 后缀**的 `linux-amd64.tar.gz` 是 **purego** 包（内含 `libcronet.so`），`-glibc`/`-musl` 才有后缀。
 因此本 fork 的规则是：**purego 不带后缀**，glibc/musl 带后缀 —— 与上游一致，三包互不冲突。
 
-上游矩阵行号（`.github/workflows/build.yml:94-96`）与 `runs-on: ubuntu-26.04`（`:87`）、`go-version: 1.26.8`（`:148`）均照抄。
+上游矩阵行号（`.github/workflows/build.yml:94-96`）在 `v1.14.7` 未变；`runs-on: ubuntu-26.04`（`:87`）未变；`go-version` 为 **`1.26.11`**（`v1.14.2` 时为 1.26.8，本 fork 的两个 workflow 已同步）。
 
 ### 4.2 Workflow 契约
 
 新建**独立** workflow `.github/workflows/build-lightsb.yml`。
 
-- **触发：只写 `workflow_dispatch`**（输入 `version`，默认 `1.14.2`）+ `push: tags: ['v1.14.2-lightsb.*']`。
+- **触发：只写 `workflow_dispatch`**（输入 `version`，默认 `1.14.7`）+ `push: tags: ['v*-lightsb.*']`。
 - **禁止** `push: branches` —— 公开 fork 上任何有写权限者的分支推送都会烧 Actions 额度，本仓库的构建只认自有 tag 与手动触发。
-- runner `ubuntu-26.04`（与上游一致，保证 Chromium 工具链可用）；Go `1.26.8`。
+- runner `ubuntu-26.04`（与上游一致，保证 Chromium 工具链可用）；Go `1.26.11`（对齐上游 `build.yml`；上游升 Go 时同步改 `build-lightsb.yml` 与 `test.yml`）。
 
-上游 workflow 处置（当前 6 个：`build.yml` `docker.yml` `lint.yml` `linux.yml` `stale.yml` `test.yml`）：
+上游 workflow 处置（`v1.14.7` 仍是同样 6 个：`build.yml` `docker.yml` `lint.yml` `linux.yml` `stale.yml` `test.yml`；`v1.14.2`→`v1.14.7` 之间上游改过 `build.yml`/`docker.yml`/`linux.yml`/`test.yml`，故升级 rebase 时这四个会冲突，见 §2.5）：
 
 | 上游文件 | 上游触发 | 处置 |
 |---|---|---|
@@ -247,7 +335,7 @@ go build -v -trimpath -o dist/sing-box -tags "$BUILD_TAGS" \
 
 - glibc/musl 行必须先准备 Chromium 工具链（否则 `with_naive_outbound` 的 CGO 链接失败）。**照抄上游
   `build.yml:180-216`**（`if: matrix.naive && matrix.variant != 'purego'`），版本固定用 `.github/CRONET_GO_VERSION`
-  （当前 `0d28acc44093df24b2526dea3d6ffefd6b0a54f0`）：
+  （`v1.14.7` 时为 `ccefd17767e7b91299e0d54a6b1bb0468cf9173f`，`v1.14.2` 时为 `0d28acc44093df24b2526dea3d6ffefd6b0a54f0`；workflow 从文件读取，升级时自动跟随）：
 
 ```bash
 CRONET_GO_VERSION=$(cat .github/CRONET_GO_VERSION)
@@ -263,7 +351,7 @@ rm -f ~/cronet-go/naiveproxy/src/build/linux/sysroot_scripts/keyring.gpg
 (cd ~/cronet-go && go run ./cmd/build-naive --target=linux/amd64 env >> $GITHUB_ENV)
 ```
 
-- purego 行必须从 cronet-go 稀疏检出 `lib/linux_amd64/libcronet.so` 一并打包（照抄 `build.yml:256-267`：
+- purego 行必须从 cronet-go 稀疏检出 `lib/linux_amd64/libcronet.so` 一并打包（照抄 `build.yml:258-269`（`v1.14.7` 行号；`v1.14.2` 时为 256-267，内容未变）：
   只 sparse-checkout `"/lib/linux_amd64/libcronet.so"`，源版本同为 `CRONET_GO_VERSION`，然后 `cp` 到 `dist/`）。
 - 打包：目录 `sing-box-${VERSION}-lightsb-linux-amd64[-glibc|-musl]/`，内含 `sing-box` + `LICENSE`（+ purego 的 `libcronet.so`），`tar -czvf`。
 - 自动建 Release：job 需 `permissions: contents: write`；Release note **必须**含"非官方修改版，与 SagerNet 无关"（`AGENTS.md` C3）。
@@ -272,7 +360,7 @@ rm -f ~/cronet-go/naiveproxy/src/build/linux/sysroot_scripts/keyring.gpg
 ### 4.3 版本戳与命名（禁止依赖 `git describe`）
 
 `make build` 默认走 `cmd/internal/read_tag`（`git describe --tags`），rebase 后会产生 `1.14.2-<shortsha>` 这类漂移版本号，
-使产物名不可控。**本 fork 一律显式传版本**：`VERSION` 取 workflow 输入（默认 `1.14.2`），
+使产物名不可控。**本 fork 一律显式传版本**：`VERSION` 取 workflow 输入（默认 `1.14.7`），
 产物名 = `sing-box-${VERSION}-lightsb-linux-amd64[-glibc|-musl].tar.gz`。
 判定来源只看 `sing-box version` 的 `Revision:`（= fork 提交）、`Tags:`、`CGO:`。
 
@@ -312,7 +400,21 @@ cd test && go test -mod=mod -count=1 -v -run TestSniffOverrideDestination .
 # 不加会报 "updates to go.mod needed; to update it: go mod tidy"。
 # 该开关会改写 test/go.mod、test/go.sum —— 属白名单外文件，跑完必须 git checkout 还原；
 # 若在 CI 里跑，改为先跑一次 go mod tidy 并把结果提交，或固定 GOFLAGS=-mod=mod。
+# v1.14.7 起 test/go.mod 已与根 go.mod 同步（上游修了）；-mod=mod 保留，仅为不依赖这一点继续成立。
 ```
+
+**2026-12-03 起验收门的执行位置是 GitHub Actions 的 `test.yml`**（用户决定：本机 Windows 拉依赖编译过慢）。
+每次 push 到 `lightsb`（非 `.md`/`.github` 改动）自动跑，等价于 §5.1 + §5.2 + schema 一致性：
+
+| test.yml 步骤 | 对应验收门 |
+|---|---|
+| Build all packages（`DEFAULT_BUILD_TAGS_OTHERS`）/ Vet | §6 的 `go build` + `go vet` |
+| Schema is up to date（`go run ./cmd/sing-box schema` 后 `git diff --exit-code docs/schema.json`） | §3 的"`make schema` 重生成、禁止手工编辑" |
+| Config gate (positive) / (negative control) | §5.1 正负对照（配置内联在 workflow，不新增仓库文件） |
+| Regression test (fail-before control)：sed 掉 `route/rule/rule_action.go` 的接线行后同用例必须 FAIL | §5.2 fail-before |
+| Run fork regression test | §5.2 pass-after |
+
+本机只做轻量检查（`git diff --check`、`git apply --check`、diff 范围核对）；`sing-box` 二进制层面的端到端对照（§5.2 末尾那种）仍属可选手工项。
 
 **已实测（2026-10-01，本机，`go test -c` 后在无网络敏感路径下直跑二进制）**：
 
@@ -358,30 +460,47 @@ cd test && go test -mod=mod -count=1 -v -run TestSniffOverrideDestination .
 
 只跑 `-run` 单个用例，避免拖起全套（部分用例需 `-exec sudo`/外网/docker；本用例都不需要）。
 
-### 5.3 冒烟
+### 5.3 冒烟与环境纪律
 
-本机实测 `MemTotal ≈ 5 GiB`（`/proc/meminfo` = 5242880 kB）、cgroup `memory.max = max`（**无硬限**），且本机**不是部署环境**。
-仍按低内存纪律执行：重编译/全量测试前先 `free -h`，用 `systemd-run --user --scope -p MemoryMax=1G -- go build …` 包裹，
-不与 dev server 并行；增量验证优先，全量构建放 CI/宿主机。
+- **Linux 宿主机（历史环境，2026-10-01 实测）**：`MemTotal ≈ 5 GiB`（`/proc/meminfo` = 5242880 kB）、cgroup `memory.max = max`（**无硬限**）。
+  低内存纪律：重编译/全量测试前先 `free -h`，用 `systemd-run --user --scope -p MemoryMax=1G -- go build …` 包裹，
+  不与 dev server 并行；增量验证优先，全量构建放 CI/宿主机。
+- **Windows 工作区（当前环境，2026-12-03 实测）**：`D:\PyCharm_projects\lightsb`，32 GiB 内存（可用 ≈8 GiB）、8 逻辑核、Go `1.26.4`、**无 `systemd-run`**。
+  等价纪律：重任务**串行**、不并行、不后台叠加；跑前记录可用内存；单次前台命令有 10 分钟上限，超时会被 SIGTERM
+  （实测：依赖未缓存时 `go build ./route/...` 10 分钟未完成被杀），所以**先 `go mod download all` 把依赖拉全**，再逐个编译/测试。
+  首次构建 sing-box 的全部依赖走 `proxy.golang.org` 较慢，属网络时间不是编译失败。
+- 两套环境都**不是部署环境**，任何"跑通"结论以实际命令输出为准。
 
 ## 6. 跟随上游的流程
 
-见 §2.5 的 rebase 命令。补充检查：
+见 §2.5 的 rebase 命令与 2026-12-03 的冲突实况。补充检查：
 
 ```bash
 git diff <新tag> --stat                 # 只允许出现 AGENTS.md §C2 白名单文件
-git diff <新tag> -- route/route.go      # 必须为空（消费逻辑零 diff）
+git diff <新tag> -- route/route.go      # 只允许 3 处覆写块（各 6 行，共 18 行），不得有其它内容
 go build ./cmd/sing-box && go test ./route/... ./option/...
 ```
 
-预期冲突点（按概率排序）：
-1. `option/rule_action.go` 的 `RouteActionSniff` struct（上游可能新增字段）；
-2. `route/rule/rule_action.go` 的 `RuleActionTypeSniff` 分支；
-3. `route/route.go` 的 3 处 `OverrideDestination` 消费点 —— 上游若删除该字段或重构 pre-match，本 fork 需**自己重写**等价覆写逻辑
-   （这是唯一长期风险，不要只盯 struct 冲突）。
+核对 `route.go` 改动是否"逐字同构于上游删除的代码"（2026-12-03 实测 IDENTICAL）：
 
-上游若真删掉 `RuleActionSniff.OverrideDestination`：在 `route/rule/rule_action.go` 自带该字段并由 `NewRuleAction` 赋值，
-覆写动作在 `route.go` 对应位置补 3 行（与本次补丁同构）。**不要**把 `route.go` 的改动当常规 diff 保留，能零改动就零改动。
+```bash
+git show 5e613f94f -- route/route.go | grep '^-[^-]' | sed 's/^-//' | grep -v 'goland:noinspection' > /tmp/removed.txt
+git diff v1.14.7 -- route/route.go     | grep '^+[^+]' | sed 's/^+//'                  > /tmp/added.txt
+diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 一致
+```
+
+**长期风险已于 `v1.14.5` 兑现**：上游 `5e613f94f` 删掉了 `route.go` 的 3 处消费逻辑与 `RuleActionSniff.OverrideDestination`。
+此后本 fork 的做法（已按此实施，`AGENTS.md` C2 同步修订）：
+
+1. `route/rule/rule_action.go` 自带 `OverrideDestination bool` 字段，`NewRuleAction` 赋值（§3）。
+2. `route/route.go` 在上游删掉的 3 个位置**补回同样的 6 行块**（`PreMatch`、`actionSniff` stream 分支、`actionSniff` `finally`），除这 18 行外零 diff。
+3. 上游若**恢复**该逻辑（`git grep OverrideDestination <新tag> -- route/`有命中），优先回到"`route.go` 零 diff"形态，删掉本 fork 的 3 块，只保留接线。
+4. 上游若**重构** pre-match / `actionSniff`（位置漂移），仍以"嗅探成功（`err == nil` / `sniffErr == nil`）之后、日志之前"为锚点，在等价位置补 3 块，并用 §5.2 的 fail-before/pass-after 证明 3 条路径各自有效。
+
+其它预期冲突点（按概率排序）：
+1. `option/rule_action.go` 的 `RouteActionSniff` struct（上游可能新增字段）——2026-12-03 自动合并成功；
+2. `route/rule/rule_action.go` 的 `RuleActionTypeSniff` 分支与 struct ——2026-12-03 仅 struct 字段块冲突，接线 hunk 自动合并；
+3. 上游 workflow（`build.yml`/`docker.yml`/`linux.yml`/`test.yml`）被上游改动 → 我方删除它们的提交报 modify/delete，`git rm` 即可。
 
 ## 7. 当前状态
 
@@ -423,4 +542,15 @@ go build ./cmd/sing-box && go test ./route/... ./option/...
 - [x] 已完成（2026-10-01）：CI 首次运行暴露并修掉一个**真实缺陷**（提交 `464c452d`）——上游的 `test/` 模块其 `go.mod` 相对根 `go.mod` 已陈旧，
   带 `BUILD_TAGS`（`with_gvisor` 等）编译该模块会因 tailscale/gvisor API 不匹配直接失败；该模块上游从不测试（`go test ./...` 跨不过模块边界），
   故缺陷长期隐藏。回归用例不需要任何 tag，步骤已改为不带 tag 运行（`-mod=mod` 保留，理由见 §5.2）。
-- [ ] 已知不修：`test/` 模块的 `go.mod` 陈旧属上游缺陷，本 fork 不修（修会越出 C2 白名单，除 `test/sniff_override_test.go` 外的 test 文件不可改）。
+- [x] 已关闭（2026-12-03）：`test/` 模块 `go.mod` 陈旧的上游缺陷，上游在 `v1.14.7` 已自行修掉（`test/go.mod` 与根 `go.mod` 同步）；本 fork 仍不改 test 文件。
+- [~] 进行中（2026-12-03）：基线 `v1.14.2` → **`v1.14.7`**。
+  - [x] 只读调查：上游最新稳定版 `v1.14.7`；`5e613f94f`（自 `v1.14.5`）删掉 `route.go` 3 处覆写块与 `RuleActionSniff.OverrideDestination`（§1）。
+  - [x] 临时 worktree 干跑 rebase：10 提交、2 处冲突（§2.5 表）。
+  - [x] `git rebase --onto v1.14.7 v1.14.2 lightsb`，按 §2.5 解冲突；旧头备份为本地 `backup/lightsb-v1.14.2-pre-rebase`（`053986f02`）。
+  - [x] `20d353a1 route: restore sniff override destination consumption`：`route.go` 3 块 +18 行，与上游删除内容 `diff` 逐字一致（除 goland 注释行）。
+  - [x] `55b557c1`（`.gitignore` 加 `/.workbuddy/`）、`a8d3e204`（workflow 基线 1.14.7 / Go 1.26.11）、`f726b4bf`（test.yml 承载完整 §5 验收门，见 §5.2 表）。
+  - [x] `AGENTS.md` C2 放行 `route/route.go` 三块、C3 tag 规则改为 `v<基线>-lightsb.N`、低内存纪律补 Windows 等价做法；本文件 §1–§6 同步到 `v1.14.7`。
+  - [x] 本地轻量核对：`git apply --check` 正反向 rc=0；`route.go` 改动 = 上游删除内容；`git diff --check` 无换行噪音；本机编译因依赖下载超时放弃（§5.3）。
+  - [ ] **CI 验收（`test.yml`，push 后自动触发）**：结果待记录——run id、各步结论。
+  - [ ] 刷新 `stable` 镜像（`git push origin upstream/stable:stable`，快进 `777dec2b` → `36c518d8`）——等确认。
+  - [ ] 打 `v1.14.7-lightsb.1` 触发 `build-lightsb.yml` 出包并发 Release——等确认；发布后按 2026-10-01 的方式核对三产物（`version`/`Revision`/`check` 正负对照/端到端）。
