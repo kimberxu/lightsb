@@ -53,7 +53,9 @@ fork 分支  stable   ← 上游 stable 线镜像，仅 rebase 锚点/升级判�
      a8d3e204  ci: bump build baseline to v1.14.7 and Go 1.26.11
      20d353a1  route: restore sniff override destination consumption   ← §3 的 route.go 三块（上游 5e613f94f 已删）
      f726b4bf  ci: run the full PLAN section 5 acceptance gate in test.yml
-     (docs)    AGENTS.md C2 放行 route/route.go + 本文件同步到 v1.14.7
+     c435a175  docs: move the fork baseline to v1.14.7 and allow the route.go override blocks
+     4f32adf0  ci: make the fail-before and pass-after regression controls non-vacuous   ← 有效验收 run 47111208630 的 head
+     (docs)    §7 记录 CI 验收结果
 fork tag   v1.14.7-lightsb.1  ← 待打（出包时指向验收通过的提交）
 本地备份    backup/lightsb-v1.14.2-pre-rebase → 053986f02（rebase 前的旧头，仅本地，用于回滚）
 ```
@@ -411,8 +413,8 @@ cd test && go test -mod=mod -count=1 -v -run TestSniffOverrideDestination .
 | Build all packages（`DEFAULT_BUILD_TAGS_OTHERS`）/ Vet | §6 的 `go build` + `go vet` |
 | Schema is up to date（`go run ./cmd/sing-box schema` 后 `git diff --exit-code docs/schema.json`） | §3 的"`make schema` 重生成、禁止手工编辑" |
 | Config gate (positive) / (negative control) | §5.1 正负对照（配置内联在 workflow，不新增仓库文件） |
-| Regression test (fail-before control)：sed 掉 `route/rule/rule_action.go` 的接线行后同用例必须 FAIL | §5.2 fail-before |
-| Run fork regression test | §5.2 pass-after |
+| Regression test (fail-before control)：把 `route/rule/rule_action.go` 的接线行改成 `OverrideDestination: false`（合法 Go），同用例必须输出 `--- FAIL: TestSniffOverrideDestination`；编译失败/`build failed` 不算数 | §5.2 fail-before |
+| Run fork regression test：输出必须含 `--- PASS: TestSniffOverrideDestination`（拒绝 `[no tests to run]`） | §5.2 pass-after |
 
 本机只做轻量检查（`git diff --check`、`git apply --check`、diff 范围核对）；`sing-box` 二进制层面的端到端对照（§5.2 末尾那种）仍属可选手工项。
 
@@ -551,6 +553,13 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 一致
   - [x] `55b557c1`（`.gitignore` 加 `/.workbuddy/`）、`a8d3e204`（workflow 基线 1.14.7 / Go 1.26.11）、`f726b4bf`（test.yml 承载完整 §5 验收门，见 §5.2 表）。
   - [x] `AGENTS.md` C2 放行 `route/route.go` 三块、C3 tag 规则改为 `v<基线>-lightsb.N`、低内存纪律补 Windows 等价做法；本文件 §1–§6 同步到 `v1.14.7`。
   - [x] 本地轻量核对：`git apply --check` 正反向 rc=0；`route.go` 改动 = 上游删除内容；`git diff --check` 无换行噪音；本机编译因依赖下载超时放弃（§5.3）。
-  - [ ] **CI 验收（`test.yml`，push 后自动触发）**：结果待记录——run id、各步结论。
+  - [x] **CI 验收（`test.yml`）通过**（2026-12-03，GitHub API 查步骤结论；匿名拉不到日志，`actions/jobs/<id>/logs` 返回 403）：
+    - run `47110558579`（head `c435a175`）12 步全 success —— 但其中 **fail-before 步是假通过**：当时用 sed 把接线行换成 `_ = …,`，
+      这在结构体字面量里是语法错误，`go test` 因编译失败而非零退出，控制无效（本机无法读日志，由代码事实判定）。
+    - 修正提交 `4f32adf0f ci: make the fail-before and pass-after regression controls non-vacuous`：接线改为 `OverrideDestination: false`（合法 Go），
+      拒绝 `build failed`/`syntax error`，并要求输出含 `--- FAIL: TestSniffOverrideDestination`；pass-after 要求含 `--- PASS: …`（拒绝 `[no tests to run]`）。
+    - **run `47111208630`（head `4f32adf0f`）12 步全 success，为有效验收**：Build all packages、Vet、Schema is up to date（`v1.14.7` 自动合并的
+      `docs/schema.json` 与重生成结果零 diff）、Config gate positive / negative control、Regression fail-before / pass-after。
+    - 教训：**"命令非零退出"不等于"断言失败"**，任何对照步骤都要 grep 断言行本身。
   - [ ] 刷新 `stable` 镜像（`git push origin upstream/stable:stable`，快进 `777dec2b` → `36c518d8`）——等确认。
   - [ ] 打 `v1.14.7-lightsb.1` 触发 `build-lightsb.yml` 出包并发 Release——等确认；发布后按 2026-10-01 的方式核对三产物（`version`/`Revision`/`check` 正负对照/端到端）。
