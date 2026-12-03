@@ -1,7 +1,7 @@
 name: Build lightsb
 
 # Fork-only workflow. Produces the same three linux/amd64 tarballs as the
-# upstream v1.14.2 release, with the fork name added to the artifact names.
+# upstream v1.14.7 release, with the fork name added to the artifact names.
 #
 # Only workflow_dispatch and fork-owned tags can start this job: a branch push
 # trigger on a public fork would let any contributor with write access burn
@@ -13,7 +13,7 @@ on:
       version:
         description: Version to build
         required: true
-        default: "1.14.2"
+        default: "1.14.7"
   push:
     tags:
       - 'v*-lightsb.*'
@@ -45,7 +45,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: 1.26.8
+          go-version: 1.26.11
           cache: false
 
       - name: Cache Go modules
@@ -59,7 +59,7 @@ jobs:
         run: |
           set -xeuo pipefail
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            # v1.14.2-lightsb.1 -> 1.14.2
+            # v1.14.7-lightsb.1 -> 1.14.7
             VERSION=$(echo "${GITHUB_REF_NAME}" | sed -E 's/^v([0-9.]+)-lightsb\..*$/\1/')
           else
             VERSION="${{ inputs.version }}"
@@ -67,7 +67,8 @@ jobs:
           test -n "${VERSION}"
           echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
 
-      # Mirrors build.yml:180-216 of the upstream workflow.
+      # Mirrors the Chromium toolchain steps (Clone cronet-go .. Setup env) of the
+      # upstream build.yml workflow, at the baseline tag recorded in PLAN.md.
       - name: Clone cronet-go
         if: matrix.variant != 'purego'
         run: |
@@ -154,12 +155,13 @@ jobs:
       - name: Archive
         run: |
           set -xeuo pipefail
-          # Mirror the upstream v1.14.2 naming exactly: the unsuffixed package is
+          # Mirror the upstream naming exactly: the unsuffixed package is
           # the purego one (it carries libcronet.so as a sidecar), while glibc and
-          # musl get a suffix. Verified against the upstream release assets:
-          #   sing-box-1.14.2-linux-amd64.tar.gz        (purego, has libcronet.so)
-          #   sing-box-1.14.2-linux-amd64-glibc.tar.gz
-          #   sing-box-1.14.2-linux-amd64-musl.tar.gz
+          # musl get a suffix. Verified against the upstream v1.14.2 and v1.14.7
+          # release assets:
+          #   sing-box-<ver>-linux-amd64.tar.gz        (purego, has libcronet.so)
+          #   sing-box-<ver>-linux-amd64-glibc.tar.gz
+          #   sing-box-<ver>-linux-amd64-musl.tar.gz
           SUFFIX=""
           if [ "${{ matrix.variant }}" != "purego" ]; then
             SUFFIX="-${{ matrix.variant }}"
@@ -207,7 +209,7 @@ jobs:
             --notes "$(cat <<'EOF'
           Unofficial modified build. Not affiliated with SagerNet or the sing-box project.
 
-          Based on upstream stable tag v1.14.2. The only functional change is the
+          Based on upstream stable tag v1.14.7. The only functional change is the
           restored `action: sniff` `override_destination` field, which overrides the
           connection destination with the sniffed domain name.
 
