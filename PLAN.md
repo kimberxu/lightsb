@@ -56,7 +56,7 @@ fork 分支  stable   ← 上游 stable 线镜像，仅 rebase 锚点/升级判�
      c435a175  docs: move the fork baseline to v1.14.7 and allow the route.go override blocks
      4f32adf0  ci: make the fail-before and pass-after regression controls non-vacuous   ← 有效验收 run 47111208630 的 head
      (docs)    §7 记录 CI 验收结果
-fork tag   v1.14.7-lightsb.1  ← 待打（出包时指向验收通过的提交）
+fork tag   v1.14.7-lightsb.1  ← 已打（2026-12-03，annotated tag `2e6ccb52`，指向 `50a770074` = 验收通过的 `4f32adf0f` 之上一个纯文档提交）
 本地备份    backup/lightsb-v1.14.2-pre-rebase → 053986f02（rebase 前的旧头，仅本地，用于回滚）
 ```
 
@@ -115,9 +115,18 @@ PY
 
 ```bash
 git -C repo fetch upstream --prune
-git -C repo push origin upstream/stable:stable      # 仅快进
+git -C repo merge-base --is-ancestor origin/stable upstream/stable && echo FF-able
+git -C repo push origin upstream/stable:stable                       # 能快进就这样推
+# 不能快进时（上游重写过 stable，见下）用带精确期望值的强制覆盖，只动这一个 ref：
+git -C repo push --force-with-lease=stable:<origin/stable 当前 sha> origin upstream/stable:stable
 git -C repo rev-list --count lightsb..upstream/stable   # 是否该换基线见 §2.4
 ```
+
+**上游会重写 `stable`**（2026-12-03 实测）：fork 上 2026-10-01 的镜像 `777dec2b` 不是新 `stable` `36c518d8` 的祖先——
+merge-base 为 `4537a1ac0`，旧镜像独有 19 个提交，其中 12 个已以新 sha 存在于新 stable（`git cherry upstream/stable origin/stable` 为 `-`），
+另 7 个是上游自己丢弃的（`5bc47e64` systemd-resolved、`a8fbf4b0`、`7a9b35fb`、`7086db1a`、`a781ae65`、`f43d07fa`、`bcab12b1`，均非我方提交）。
+所以"仅快进"不成立；镜像分支不含本 fork 的任何工作，强制覆盖是安全的，但必须 `--force-with-lease` 并核对被覆盖的提交全是上游的。
+当前 fork `stable` = `36c518d82`（= `v1.14.7`）。
 
 ### 2.3 tag 与 Release 纪律
 
@@ -545,7 +554,7 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 一致
   带 `BUILD_TAGS`（`with_gvisor` 等）编译该模块会因 tailscale/gvisor API 不匹配直接失败；该模块上游从不测试（`go test ./...` 跨不过模块边界），
   故缺陷长期隐藏。回归用例不需要任何 tag，步骤已改为不带 tag 运行（`-mod=mod` 保留，理由见 §5.2）。
 - [x] 已关闭（2026-12-03）：`test/` 模块 `go.mod` 陈旧的上游缺陷，上游在 `v1.14.7` 已自行修掉（`test/go.mod` 与根 `go.mod` 同步）；本 fork 仍不改 test 文件。
-- [~] 进行中（2026-12-03）：基线 `v1.14.2` → **`v1.14.7`**。
+- [~] 进行中（2026-12-03）：基线 `v1.14.2` → **`v1.14.7`**（同步、验收、出包均已完成；仅剩"用 Linux 机器对发布产物本身跑一遍 `check`/端到端"的可选项）。
   - [x] 只读调查：上游最新稳定版 `v1.14.7`；`5e613f94f`（自 `v1.14.5`）删掉 `route.go` 3 处覆写块与 `RuleActionSniff.OverrideDestination`（§1）。
   - [x] 临时 worktree 干跑 rebase：10 提交、2 处冲突（§2.5 表）。
   - [x] `git rebase --onto v1.14.7 v1.14.2 lightsb`，按 §2.5 解冲突；旧头备份为本地 `backup/lightsb-v1.14.2-pre-rebase`（`053986f02`）。
@@ -561,5 +570,18 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 一致
     - **run `47111208630`（head `4f32adf0f`）12 步全 success，为有效验收**：Build all packages、Vet、Schema is up to date（`v1.14.7` 自动合并的
       `docs/schema.json` 与重生成结果零 diff）、Config gate positive / negative control、Regression fail-before / pass-after。
     - 教训：**"命令非零退出"不等于"断言失败"**，任何对照步骤都要 grep 断言行本身。
-  - [ ] 刷新 `stable` 镜像（`git push origin upstream/stable:stable`，快进 `777dec2b` → `36c518d8`）——等确认。
-  - [ ] 打 `v1.14.7-lightsb.1` 触发 `build-lightsb.yml` 出包并发 Release——等确认；发布后按 2026-10-01 的方式核对三产物（`version`/`Revision`/`check` 正负对照/端到端）。
+  - [x] 刷新 `stable` 镜像（2026-12-03）：上游重写过 `stable`，无法快进（见 §2.2），改用 `--force-with-lease=stable:777dec2b…` 覆盖，fork `stable` = `36c518d82`。
+  - [x] 打 `v1.14.7-lightsb.1`（annotated `2e6ccb52` → `50a770074`）并推送；`build-lightsb.yml` run **`47112803606`**（tag push）**success**：
+    Build purego / glibc / musl 与 Release 四个 job 全绿（13:09→13:18Z，约 9 分钟）。
+    Release `467772417`：`sing-box v1.14.7-lightsb.1`，非 draft/prerelease，由 `github-actions[bot]` 发布，note 含
+    "Unofficial modified build. Not affiliated with SagerNet or the sing-box project." 与 "Based on upstream stable tag v1.14.7"。
+  - [x] 产物核对（2026-12-03，Windows 本机下载；`sing-box version`/`check`/端到端**未跑**——本机无法执行 linux 二进制，见下）：
+    - sha256（本地 `sha256sum` 与 Release asset `digest` 字段**一致**；这次 asset `digest` 就是 tar.gz 的 sha256）：
+      purego `409ec9c783db8dd288fbc2942375fe62652dceffa1d70fba288332a9ec426976`（32,008,586 B）、
+      glibc `9d0058c96e823a4db356c514d7d5691f20697ffa1317332faa6b8026415ace4b`（32,864,361 B）、
+      musl `83e368f8df6dfe0a6d93bbaf502720ce358b4b5a7c438c67965e0f9e27226f08`（32,890,324 B）。
+    - 包内容：无后缀 = purego（`sing-box` 81.9 MB + `LICENSE` + `libcronet.so` 12.4 MB）；glibc/musl 只有 `sing-box` + `LICENSE`。命名与上游 1.14.7 一致。
+    - `go version -m <binary>`（不执行即可读 buildinfo）：Go `1.26.11`；`GOOS=linux`；`CGO_ENABLED` 0/1/1；
+      `-tags` = `DEFAULT_BUILD_TAGS` + `with_purego` / 无 / `with_musl`，逐项与 `release/DEFAULT_BUILD_TAGS` 一致；二进制内含 `override_destination` 字符串与 Revision `50a770074fae…`。
+    - **待补**（需 Linux 机器）：`sing-box version` 的 `Tags:`/`Revision:`、`check` 含该字段 rc=0 / 负对照 rc=1、`override_destination` false→被拒 / true→`pong` 端到端。
+      CI `test.yml` 已用 `DEFAULT_BUILD_TAGS_OTHERS` 构建的二进制覆盖 `check` 正负对照，但不是这三个发布产物本身。
