@@ -76,21 +76,34 @@ jobs:
             echo "::error::negative control unexpectedly passed"
             exit 1
           fi
-      # Fail-before: with the NewRuleAction wiring removed the same test must fail.
+      # Fail-before: with the NewRuleAction wiring neutralised (field and JSON kept, value
+      # forced to false) the same test must FAIL on the assertion, not on compilation.
+      # A non-zero exit alone proves nothing (a build failure is non-zero too), so the
+      # step requires the literal "--- FAIL: TestSniffOverrideDestination" in the output.
       - name: Regression test (fail-before control)
         working-directory: test
         run: |
-          sed -i 's/^\(\s*\)OverrideDestination: action.SniffOptions.OverrideDestination,$/\1_ = action.SniffOptions.OverrideDestination,/' \
+          sed -i 's/^\(\s*\)OverrideDestination: action.SniffOptions.OverrideDestination,$/\1OverrideDestination: false,/' \
             ../route/rule/rule_action.go
-          echo "--- wiring line after sed (expect exactly one changed line) ---"
-          git diff --stat -- ../route/rule/rule_action.go
-          git diff --exit-code -- ../route/rule/rule_action.go && exit 1
-          if go test -mod=mod -count=1 -run 'TestSniffOverrideDestination' .; then
-            git checkout -- ../route/rule/rule_action.go
-            echo "::error::test passed without the wiring line; it proves nothing"
+          if git diff --exit-code -- ../route/rule/rule_action.go; then
+            echo "::error::sed matched nothing; the wiring line is missing"
             exit 1
           fi
+          echo "--- neutralised wiring (expect exactly 1 changed line) ---"
+          git diff --stat -- ../route/rule/rule_action.go
+          RC=0
+          OUT=$(go test -mod=mod -count=1 -run 'TestSniffOverrideDestination' . 2>&1) || RC=$?
           git checkout -- ../route/rule/rule_action.go
+          printf '%s\n' "$OUT"
+          if printf '%s\n' "$OUT" | grep -q 'build failed\|syntax error\|cannot use'; then
+            echo "::error::the control failed to compile instead of failing the assertion"
+            exit 1
+          fi
+          if ! printf '%s\n' "$OUT" | grep -q -- '--- FAIL: TestSniffOverrideDestination'; then
+            echo "::error::expected '--- FAIL: TestSniffOverrideDestination', got rc=$RC; not a valid fail-before"
+            exit 1
+          fi
+      # Pass-after: the unmodified tree must PASS the same test; "ok ... [no tests to run]" is rejected.
       - name: Run fork regression test
         working-directory: test
         # The test/ module is a separate Go module. Its checked-in go.mod was stale
@@ -99,4 +112,7 @@ jobs:
         # without BUILD_TAGS: the regression test needs none of them, and older
         # revisions of the module did not compile with with_gvisor/with_dhcp.
         run: |
-          go test -mod=mod -v -count=1 -run 'TestSniffOverrideDestination' .
+          go test -mod=mod -v -count=1 -run 'TestSniffOverrideDestination' . | tee /tmp/regression.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q -- '--- PASS: TestSniffOverrideDestination' /tmp/regression.log \
+            || { echo "::error::the test did not actually run"; exit 1; }
