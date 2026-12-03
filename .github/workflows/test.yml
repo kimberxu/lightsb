@@ -3,7 +3,9 @@ name: Test
 # Fork-only gate. Upstream's version of this file ran a 3 OS x 2 Go matrix of the
 # full `go test ./...`, which never touched the `test/` module (separate module,
 # not matched by `./...` from the repository root). This fork keeps a single
-# ubuntu job that compiles everything and runs the fork regression test.
+# ubuntu job that runs the PLAN.md section 5 acceptance gate after every rebase:
+# build, vet, schema consistency, config parse (positive + negative control),
+# and the fork regression test in both the fail-before and pass-after direction.
 
 on:
   push:
@@ -42,12 +44,59 @@ jobs:
         run: go build -v -tags "$BUILD_TAGS" -ldflags "$LDFLAGS_SHARED" ./...
       - name: Vet
         run: go vet -tags "$BUILD_TAGS" ./option/... ./route/...
+      # docs/schema.json must be exactly what `make schema` produces (never hand-edited).
+      - name: Schema is up to date
+        run: |
+          go run -ldflags "$LDFLAGS_SHARED" --tags "$BUILD_TAGS" ./cmd/sing-box schema -o docs/schema.json
+          git diff --exit-code --stat -- docs/schema.json
+      - name: Build binary for the config gate
+        run: go build -tags "$BUILD_TAGS" -ldflags "$LDFLAGS_SHARED" -o /tmp/sing-box ./cmd/sing-box
+      # Positive control: a config using override_destination must parse.
+      - name: Config gate (positive)
+        run: |
+          cat > /tmp/override.json <<'EOF'
+          {
+            "inbounds": [{ "type": "mixed", "listen": "127.0.0.1", "listen_port": 10001 }],
+            "outbounds": [{ "type": "direct" }],
+            "route": { "rules": [{ "action": "sniff", "override_destination": true }] }
+          }
+          EOF
+          /tmp/sing-box check -c /tmp/override.json
+      # Negative control: an unknown field in the same position must fail, proving the gate is not a no-op.
+      - name: Config gate (negative control)
+        run: |
+          cat > /tmp/negative.json <<'EOF'
+          {
+            "inbounds": [{ "type": "mixed", "listen": "127.0.0.1", "listen_port": 10001 }],
+            "outbounds": [{ "type": "direct" }],
+            "route": { "rules": [{ "action": "sniff", "unknown_field_for_negative_control": true }] }
+          }
+          EOF
+          if /tmp/sing-box check -c /tmp/negative.json; then
+            echo "::error::negative control unexpectedly passed"
+            exit 1
+          fi
+      # Fail-before: with the NewRuleAction wiring removed the same test must fail.
+      - name: Regression test (fail-before control)
+        working-directory: test
+        run: |
+          sed -i 's/^\(\s*\)OverrideDestination: action.SniffOptions.OverrideDestination,$/\1_ = action.SniffOptions.OverrideDestination,/' \
+            ../route/rule/rule_action.go
+          echo "--- wiring line after sed (expect exactly one changed line) ---"
+          git diff --stat -- ../route/rule/rule_action.go
+          git diff --exit-code -- ../route/rule/rule_action.go && exit 1
+          if go test -mod=mod -count=1 -run 'TestSniffOverrideDestination' .; then
+            git checkout -- ../route/rule/rule_action.go
+            echo "::error::test passed without the wiring line; it proves nothing"
+            exit 1
+          fi
+          git checkout -- ../route/rule/rule_action.go
       - name: Run fork regression test
         working-directory: test
-        # The test/ module is a separate Go module whose checked-in go.mod is
-        # stale relative to the root one, hence -mod=mod. It is deliberately
-        # built without BUILD_TAGS: its own dependency graph predates the
-        # current root go.mod, so with_gvisor/with_dhcp and friends fail to
-        # compile there. The regression test needs none of them.
+        # The test/ module is a separate Go module. Its checked-in go.mod was stale
+        # relative to the root one until upstream v1.14.7, hence -mod=mod; kept so
+        # the step does not depend on that staying true. It is deliberately built
+        # without BUILD_TAGS: the regression test needs none of them, and older
+        # revisions of the module did not compile with with_gvisor/with_dhcp.
         run: |
           go test -mod=mod -v -count=1 -run 'TestSniffOverrideDestination' .
