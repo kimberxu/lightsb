@@ -93,7 +93,7 @@ func TestSniffOverrideDestination(t *testing.T) {
 					Type: C.RuleTypeDefault,
 					DefaultOptions: option.DefaultRule{
 						RawDefaultRule: option.RawDefaultRule{
-							IPCIDR: []string{"127.0.0.1/32"},
+							IPCIDR: []*badoption.Prefixable{new(badoption.Prefixable(netip.MustParsePrefix("127.0.0.1/32")))},
 						},
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeReject,
