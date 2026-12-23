@@ -194,6 +194,7 @@ rebase 后 `route/route.go` 对 `v1.14.7` 零 diff —— 因上游已删消费�
 - `5eba83318 ci: align workflows with the v1.15.0-beta.4 baseline`：两个 workflow 的 Go 改为上游 `build.yml` 的 `1.27.5`；`build-lightsb.yml` 默认版本改 `1.15.0-beta.4`、tag 解析正则支持预发布（`v1.15.0-beta.4-lightsb.N -> 1.15.0-beta.4`）、release note 基线改 `v1.15.0-beta.4`。
 - `DEFAULT_BUILD_TAGS` 在 1.15 **仍含** `with_naive_outbound`，`build-lightsb.yml` 无需追加；`test.yml` 用 `DEFAULT_BUILD_TAGS_OTHERS`（不含 naive），与上游一致。
 - 文档收尾：本文件、`AGENTS.md` 基线改为 `v1.15.0-beta.4`（C2 去除 docs 两项、放行清理行）。
+- `lightsb` 分支同步（`2f59d4eab route: drop stale resolved addresses on sniff override`）：仅清 `DestinationAddresses`（1.14.7 无 `RouteOnly`），新增同两个 resolve 用例（`ip_cidr` 用 v1.14.7 的 `[]string`）；`vibe` 验收 build ./...、vet、3 用例 PASS，还原清理行后两个新用例 FAIL。
 - **Linux 测试机 `vibe` 验收（2026-12-23，Go 1.26.11 自动工具链，`GOMAXPROCS=3`，串行）**：
   `go build -tags "$(cat release/DEFAULT_BUILD_TAGS_OTHERS)" -ldflags "$(cat release/LDFLAGS)" ./...` 通过；
   `go vet -tags ... ./option/... ./route/...` 通过；schema 重生成与 `docs/schema.json` `cmp` 字节一致；
@@ -660,4 +661,5 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 6 行核心一致；另 6 
   - [x] `test/sniff_override_test.go` 新增 `TestSniffOverrideDestinationAfterResolve` 与 `TestSniffOverrideDestinationAfterResolveDial`（hosts DNS 预定义表 + `default_domain_resolver`，hermetic），覆盖规则匹配与出站拨号两条路径。
   - [x] `AGENTS.md` C2 去除 docs 两项、放行 `route.go` 清理行、C1/C3 标注试升级基线；本文件 §1–§6 更新到 `v1.15.0-beta.4`（`v1.14.7` 记录见 §1.1）。
   - [x] **`vibe` 验收通过**（2026-12-23，详见 §2.6）：build ./...、vet、schema `cmp` 一致、配置正/负对照 rc=0/1、3 用例 PASS、反向对照有效、反向 apply 通过、核心 diff 一致。
-  - [ ] 待定：是否推送 `trial/v1.15.0-beta.4`、是否跑 GitHub Actions、是否将 `lightsb` 切到 1.15 基线；`lightsb` 分支的 `DestinationAddresses` 清理（v1.14.x 只清该字段）是否同步仍待用户确认。
+  - [x] `lightsb` 分支同步 `2f59d4eab`（只清 `DestinationAddresses`；`vibe` 上 build ./...、vet、3 用例 PASS，还原清理行后两个新用例 FAIL）。
+  - [ ] 待定（用户确认后才做）：是否推送 `trial/v1.15.0-beta.4`、是否推送 `lightsb` 新提交并跑 GitHub Actions、是否将 `lightsb` 切到 1.15 基线/发布 `v1.15.0-beta.4-lightsb.N`。
