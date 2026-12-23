@@ -407,6 +407,8 @@ func (r *Router) PreMatch(metadata adapter.InboundContext, firstPacket []byte) a
 					Fqdn: metadata.Domain,
 					Port: metadata.Destination.Port,
 				}
+				metadata.DestinationAddresses = nil
+				metadata.DestinationAddressesRouteOnly = false
 			}
 			if metadata.Domain != "" && metadata.Client != "" {
 				r.logger.DebugContext(ctx, "sniffed packet protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
@@ -779,6 +781,8 @@ func (r *Router) actionSniff(
 					Fqdn: metadata.Domain,
 					Port: metadata.Destination.Port,
 				}
+				metadata.DestinationAddresses = nil
+				metadata.DestinationAddressesRouteOnly = false
 			}
 			if metadata.Domain != "" && metadata.Client != "" {
 				r.logger.DebugContext(ctx, "sniffed protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
@@ -905,6 +909,8 @@ func (r *Router) actionSniff(
 					Fqdn: metadata.Domain,
 					Port: metadata.Destination.Port,
 				}
+				metadata.DestinationAddresses = nil
+				metadata.DestinationAddressesRouteOnly = false
 			}
 			if metadata.Domain != "" && metadata.Client != "" {
 				r.logger.DebugContext(ctx, "sniffed packet protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
