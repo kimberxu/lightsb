@@ -43,7 +43,7 @@ git show v1.15.0-beta.4:docs/schema.json | grep -c override_destination  # 0
 
 ## 2. 分支策略
 
-**结论：`kimberxu/lightsb` 是 GitHub 原生 fork（继承上游全部 ref），fork 上只保留两个 ref——`stable`（rebase 锚点）与 `lightsb`（唯一工作分支，基线为 `v1.14.7`）；其余 39 个继承分支全部删除，默认分支设为 `lightsb`。另有仅本地、未推送的试升级分支 `trial/v1.15.0-beta.4`（基线 `v1.15.0-beta.4`，见 §2.6）。**
+**结论：`kimberxu/lightsb` 是 GitHub 原生 fork（继承上游全部 ref），fork 上只保留两个 ref——`stable`（rebase 锚点）与 `lightsb`（唯一工作分支，基线为 `v1.14.7`）；其余 39 个继承分支全部删除，默认分支设为 `lightsb`。另有已推送的试升级分支 `trial/v1.15.0-beta.4`（基线 `v1.15.0-beta.4`，见 §2.6）。**
 
 ### 2.1 仓库拓扑（实测）
 
@@ -175,9 +175,9 @@ git push origin lightsb v1.14.8-lightsb.1   # rebase 改写历史，需 --force-
 
 rebase 后 `route/route.go` 对 `v1.14.7` 零 diff —— 因上游已删消费逻辑，功能此时是**死代码**；必须紧接着按 §3 补回 3 块才能跑 §5。
 
-### 2.6 试升级记录：`v1.15.0-beta.4`（2026-12-23，仅本地 `trial/v1.15.0-beta.4`）
+### 2.6 试升级记录：`v1.15.0-beta.4`（2026-12-23，`trial/v1.15.0-beta.4`）
 
-从 `lightsb` 头 `62b86bcf4` 建 `trial/v1.15.0-beta.4`，`git rebase --onto v1.15.0-beta.4 v1.14.7` 重放 fork 的 18 个提交；`lightsb` 未动、未推送。
+从 `lightsb` 头 `62b86bcf4` 建 `trial/v1.15.0-beta.4`，`git rebase --onto v1.15.0-beta.4 v1.14.7` 重放 fork 的 18 个提交。2026-12-23 已推送：`origin/lightsb` = `2f59d4eab`、`origin/trial/v1.15.0-beta.4` = `ff44eaa59`（推 `lightsb` 触发 Test workflow run `51259954351`，查询时 in_progress；trial 分支不在 `test.yml` 的 `push.branches` 内，需手动触发才跑）。
 
 | 文件 | 情况 | 处置 |
 |---|---|---|
@@ -481,7 +481,7 @@ cd test && go test -mod=mod -count=1 -v -run TestSniffOverrideDestination .
 | Run fork regression test：输出必须含 `--- PASS: TestSniffOverrideDestination`（拒绝 `[no tests to run]`） | §5.2 pass-after |
 
 本机只做轻量检查（`git diff --check`、`git apply --check`、diff 范围核对）；`sing-box` 二进制层面的端到端对照（§5.2 末尾那种）仍属可选手工项。
-试升级分支 `trial/v1.15.0-beta.4` 未推送，验收在本机（git）与 Linux 测试机 `vibe` 执行（§2.6/§7）；GitHub Actions `test.yml` 尚未在该基线运行。
+试升级分支 `trial/v1.15.0-beta.4` 已推送，验收在本机（git）与 Linux 测试机 `vibe` 执行（§2.6/§7）；GitHub Actions `test.yml` 尚未在该基线运行（trial 不在触发分支内；推 `lightsb` 触发的 `51259954351` 是 v1.14.7 基线）。
 
 **已实测（2026-10-01，本机，`go test -c` 后在无网络敏感路径下直跑二进制）**：
 
@@ -653,7 +653,7 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 6 行核心一致；另 6 
       `-tags` = `DEFAULT_BUILD_TAGS` + `with_purego` / 无 / `with_musl`，逐项与 `release/DEFAULT_BUILD_TAGS` 一致；二进制内含 `override_destination` 字符串与 Revision `50a770074fae…`。
     - **待补**（需 Linux 机器）：`sing-box version` 的 `Tags:`/`Revision:`、`check` 含该字段 rc=0 / 负对照 rc=1、`override_destination` false→被拒 / true→`pong` 端到端。
       CI `test.yml` 已用 `DEFAULT_BUILD_TAGS_OTHERS` 构建的二进制覆盖 `check` 正负对照，但不是这三个发布产物本身。
-- [~] 进行中（2026-12-23）：试升级 `trial/v1.15.0-beta.4`（仅本地、未推送；`lightsb` 仍 `62b86bcf4` 未动）
+- [~] 进行中（2026-12-23）：试升级 `trial/v1.15.0-beta.4`（已推送；`lightsb` 同步 `2f59d4eab` 并已推送，触发 Test run `51259954351`）
   - [x] 只读调查：`v1.15.0-beta.4` = `cabe4b238`；上游 `stable` HEAD 比它多 2 个提交；docs 只剩 `schema.json`；`RouteActionResolve` 新增 `RouteOnly`；`5e613f94f` 仍删着覆写逻辑（§1）。
   - [x] rebase 重放 18 提交与冲突处置（§2.6 表）+ `635f5ef19` 适配 `ip_cidr` 类型。
   - [x] `417a63ab4 route: drop stale resolved addresses on sniff override`：3 处覆写块各加 2 行清理，补 `DestinationAddresses` 语义修正（与上游 `override_address` 路径一致）。
@@ -662,4 +662,5 @@ diff /tmp/removed.txt /tmp/added.txt    # 无输出 = 6 行核心一致；另 6 
   - [x] `AGENTS.md` C2 去除 docs 两项、放行 `route.go` 清理行、C1/C3 标注试升级基线；本文件 §1–§6 更新到 `v1.15.0-beta.4`（`v1.14.7` 记录见 §1.1）。
   - [x] **`vibe` 验收通过**（2026-12-23，详见 §2.6）：build ./...、vet、schema `cmp` 一致、配置正/负对照 rc=0/1、3 用例 PASS、反向对照有效、反向 apply 通过、核心 diff 一致。
   - [x] `lightsb` 分支同步 `2f59d4eab`（只清 `DestinationAddresses`；`vibe` 上 build ./...、vet、3 用例 PASS，还原清理行后两个新用例 FAIL）。
-  - [ ] 待定（用户确认后才做）：是否推送 `trial/v1.15.0-beta.4`、是否推送 `lightsb` 新提交并跑 GitHub Actions、是否将 `lightsb` 切到 1.15 基线/发布 `v1.15.0-beta.4-lightsb.N`。
+  - [x] 推送（2026-12-23）：`lightsb` `62b86bcf4..2f59d4eab`、新增 `trial/v1.15.0-beta.4`（`ff44eaa59`）；`lightsb` 的 Test run `51259954351` 由 push 触发。
+  - [ ] 待定（用户确认后才做）：`trial` 上手动触发 `test.yml`（1.15 基线 CI）、是否将 `lightsb` 切到 1.15 基线、是否发布 `v1.15.0-beta.4-lightsb.N`。
